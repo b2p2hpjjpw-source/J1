@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tantrum Tracker</title>
+  <meta name="description" content="A daily log of temper tantrums for Dad, Julien and Lucas, with patterns, triggers and whether they rise and fall together." />
+  <meta name="theme-color" content="#F4F3EF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Tantrums" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Tantrum Tracker</h1>
+    <nav class="seg" id="tabs" role="tablist" aria-label="Sections">
+      <button type="button" data-tab="log" aria-pressed="true">Log</button>
+      <button type="button" data-tab="patterns" aria-pressed="false">Patterns</button>
+      <button type="button" data-tab="calendar" aria-pressed="false">Calendar</button>
+      <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
+    </nav>
+  </header>
+
+  <!-- LOG -->
+  <section class="view" id="view-log">
+    <div class="daynav">
+      <button type="button" class="arrow" id="prevDay" aria-label="Previous day">‹</button>
+      <div class="daywrap"><span class="daylabel" id="dayLabel">Today</span><span class="daysub" id="daySub"></span></div>
+      <button type="button" class="arrow" id="nextDay" aria-label="Next day">›</button>
+    </div>
+    <div class="people" id="people"></div>
+    <button type="button" class="btn ghost wide" id="allCalm">Mark everyone not logged yet as “None today”</button>
+    <div class="weekstrip" id="weekStrip" aria-label="The last 7 days"></div>
+  </section>
+
+  <!-- PATTERNS -->
+  <section class="view" id="view-patterns" hidden>
+    <div class="seg range" id="range" role="group" aria-label="Time range">
+      <button type="button" data-r="30" aria-pressed="true">30 days</button>
+      <button type="button" data-r="90" aria-pressed="false">90 days</button>
+      <button type="button" data-r="all" aria-pressed="false">All time</button>
+    </div>
+    <div class="tiles" id="tiles"></div>
+
+    <section class="panel">
+      <div class="phead"><h2>Tantrums per week</h2><button type="button" class="linkbtn" id="tableToggle">Show as table</button></div>
+      <div class="legend" id="legend"></div>
+      <div class="chart" id="weekChart"></div>
+      <div class="tablewrap" id="weekTable" hidden></div>
+      <p class="fine" id="weekNote"></p>
+    </section>
+
+    <section class="panel">
+      <h2 id="linkTitle">When Dad has a tantrum, do the kids?</h2>
+      <div id="link"></div>
+      <p class="fine">These numbers show what tends to happen together. They can’t prove that one causes the other: a hard day (no sleep, a long drive, a sick week) can set off everyone at once. The more days you log, including the calm ones, the more you can trust them.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Time of day</h2>
+      <div class="tablewrap" id="tod"></div>
+      <h2>Day of the week</h2>
+      <div class="tablewrap" id="dow"></div>
+      <p class="fine">Counts of tantrums. Darker cells mean more.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Triggers and what helped</h2>
+      <div class="trig" id="trig"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Notes</h2>
+      <div id="noteList" class="notelist"></div>
+    </section>
+  </section>
+
+  <!-- CALENDAR -->
+  <section class="view" id="view-calendar" hidden>
+    <div class="daynav">
+      <button type="button" class="arrow" id="prevMonth" aria-label="Previous month">‹</button>
+      <div class="daywrap"><span class="daylabel" id="monthLabel"></span></div>
+      <button type="button" class="arrow" id="nextMonth" aria-label="Next month">›</button>
+    </div>
+    <div class="legend" id="calLegend"></div>
+    <div class="cal" id="cal"></div>
+    <p class="hint">Each day has a mark for each person: a filled dot for a tantrum (a number when there was more than one), a ring for none, and a dash when nobody logged them. Tap a day to see or change it.</p>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view stack" id="view-settings" hidden>
+    <section class="panel">
+      <h2>Names</h2>
+      <div class="row" id="nameFields"></div>
+    </section>
+    <section class="panel">
+      <h2>Family sync</h2>
+      <p class="hint">Sign in on both phones so you both log into the same tracker.</p>
+      <div data-family-sync></div>
+    </section>
+    <section class="panel">
+      <h2>Backup</h2>
+      <p class="hint">Everything is saved on this phone (and in the family database once you sign in). Download a backup now and then.</p>
+      <div class="btns">
+        <button class="btn ghost" type="button" id="bDown">Download backup</button>
+        <button class="btn ghost" type="button" id="bCsv">Download as spreadsheet (CSV)</button>
+        <label class="btn ghost" for="bUp">Restore backup</label><input type="file" id="bUp" accept="application/json,.json" hidden />
+        <button class="btn danger" type="button" id="bErase">Erase everything</button>
+      </div>
+    </section>
+  </section>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+
+<!-- Add / edit a tantrum -->
+<div class="sheet-back" id="sheet" hidden>
+  <form class="sheet" id="tForm" autocomplete="off" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><h2 id="sheetTitle">Tantrum</h2><button type="button" class="x" id="sheetClose" aria-label="Close">×</button></div>
+    <div class="row">
+      <div class="field grow"><label class="label" for="tTime">About what time</label><input id="tTime" type="time" required /></div>
+      <div class="field grow"><span class="label">How long</span><div class="seg" id="tLen" role="group" aria-label="How long"></div></div>
+    </div>
+    <div class="field"><span class="label">How big</span><div class="seg kind" id="tLevel" role="group" aria-label="How big"></div><span class="hint" id="levelHint"></span></div>
+    <div class="field"><span class="label">What set it off <small>(pick any)</small></span><div class="chips" id="tTrig"></div>
+      <div class="addchip"><input id="newTrig" type="text" maxlength="30" placeholder="Something else…" aria-label="Add a trigger" /><button type="button" class="btn ghost small" id="addTrig">Add</button></div></div>
+    <div class="field"><span class="label">What helped <small>(pick any)</small></span><div class="chips" id="tHelp"></div></div>
+    <div class="field"><label class="label" for="tNote">Notes</label><textarea id="tNote" rows="3" maxlength="1000" placeholder="What happened, who was there, how it ended…"></textarea></div>
+    <div class="btns"><button class="btn" type="submit" id="tSave">Save</button><button class="btn danger" type="button" id="tDel" hidden>Delete</button></div>
+  </form>
+</div>
+
+<script src="../family-sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
