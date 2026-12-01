@@ -1,4 +1,4 @@
-/* Tantrum Tracker — a daily log of temper tantrums for Dad, Julien and Lucas.
+/* Calm Days — a daily log of calm days and temper tantrums for Dad, Julien and Lucas.
  * Each day, each person is either "None today" (a calm day) or has one or more tantrums, each with a time,
  * how big it was, how long it lasted, what set it off, what helped and notes. Days nobody logged stay blank
  * and are left out of every percentage, so a forgotten day never counts as a calm one.
@@ -9,7 +9,8 @@
   'use strict';
 
   // ---------- Config ----------
-  const STORE_KEY = 'tantrum-tracker-v1';
+  const STORE_KEY = 'calm-days-v1';
+  const OLD_KEY = 'tantrum-tracker-v1'; // the app's first name; read once if there's nothing under the new key
   const ADULT = 'dad';
   const KIDS = ['julien', 'lucas'];
   const PEOPLE = [
@@ -68,7 +69,7 @@
   }
   function load() {
     try {
-      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      const raw = JSON.parse(localStorage.getItem(STORE_KEY) || localStorage.getItem(OLD_KEY) || 'null');
       if (raw && raw.days && typeof raw.days === 'object') {
         const s = Object.assign(freshState(), raw);
         s.people = PEOPLE.map(p => Object.assign({ ...p }, (raw.people || []).find(x => x.id === p.id) || {}));
@@ -528,7 +529,7 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
-  $('bDown').onclick = () => download(`tantrum-tracker-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  $('bDown').onclick = () => download(`calm-days-backup-${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
   $('bCsv').onclick = () => {
     const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
     const lines = [['Date', 'Weekday', 'Person', 'Tantrum', 'Time', 'Size', 'Length', 'Set off by', 'What helped', 'Notes'].join(',')];
@@ -538,14 +539,14 @@
       if (st === 'calm') lines.push([d, wd, p.name, 'None', '', '', '', '', '', ''].map(q).join(','));
       else items(d, p.id).forEach(it => lines.push([d, wd, p.name, 'Yes', it.t, (LEVELS.find(l => l.n === it.lvl) || {}).name, (LENGTHS.find(l => l.m === it.len) || {}).name, (it.trig || []).join('; '), (it.help || []).join('; '), it.note].map(q).join(',')));
     }));
-    download(`tantrum-tracker-${today()}.csv`, lines.join('\n'), 'text/csv');
+    download(`calm-days-${today()}.csv`, lines.join('\n'), 'text/csv');
   };
   $('bUp').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     f.text().then(t => {
       const s = JSON.parse(t); if (!s || !s.days) throw new Error('bad');
       localStorage.setItem(STORE_KEY, JSON.stringify(s)); state = load(); save(); render(); toast('Backup restored.');
-    }).catch(() => toast('That file isn’t a Tantrum Tracker backup.'));
+    }).catch(() => toast('That file isn’t a Calm Days backup.'));
     e.target.value = '';
   };
   $('bErase').onclick = () => {
@@ -581,7 +582,7 @@
 
   // ---------- Family sync ----------
   if (window.FamilySync) FamilySync.attach(STORE_KEY, {
-    label: 'Tantrum Tracker',
+    label: 'Calm Days',
     get: () => state,
     apply: json => { localStorage.setItem(STORE_KEY, json); state = load(); render(); },
   });

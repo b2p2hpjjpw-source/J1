@@ -1,6 +1,6 @@
-# Tantrum Tracker
+# Calm Days
 
-A daily log of temper tantrums for Dad, Julien and Lucas. It shows how often each person has tantrums, what sets them off and what helps, and whether Dad's tantrums and the boys' go up and down together.
+A daily log of calm days and temper tantrums for Dad, Julien and Lucas. It shows how often each person has tantrums, what sets them off and what helps, and whether Dad's tantrums and the boys' go up and down together.
 
 - **Log:** a card for each person for the day. Tap **None today** for a calm day, or **+ Tantrum** to add one with the time, how big it was (Small / Medium / Big), how long it lasted, what set it off, what helped and notes. Tap a saved tantrum to change or delete it. **Good day: none for anyone** logs a calm day for everyone in one tap. The ‹ › arrows and the last-7-days strip let you fill in a day you missed.
 - **Days nobody logged stay blank** and are left out of every percentage, so a forgotten day never counts as a calm one. Logging the calm days is what makes the comparisons work.
@@ -14,4 +14,4 @@ A daily log of temper tantrums for Dad, Julien and Lucas. It shows how often eac
 
 Triggers, "what helped" choices and the size descriptions are at the top of `app.js` (`TRIGGERS`, `HELPED`, `LEVELS`). A trigger typed in with *Something else…* is saved and shows up as a choice next time.
 
-Open `https://<your-username>.github.io/<repo>/tantrum-tracker/` on each phone and **Add to Home Screen**. If you change any files after it's installed, bump `CACHE` in `sw.js`.
+Open `https://<your-username>.github.io/<repo>/calm-days/` on each phone and **Add to Home Screen**. If you change any files after it's installed, bump `CACHE` in `sw.js`.

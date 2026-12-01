@@ -1,6 +1,6 @@
 # Family sync
 
-All ten apps (Homework Hero, Star Steps, Build-a-Plate, Clean Sheet, Utopia, the Weekly $750 Tracker, Our To-Do List, Long Game, Heat Check and Tantrum Tracker) can share their data between phones through a free Firebase project (`family-apps-c8217`). The code is in [`family-sync.js`](family-sync.js).
+All ten apps (Homework Hero, Star Steps, Build-a-Plate, Clean Sheet, Utopia, the Weekly $750 Tracker, Our To-Do List, Long Game, Heat Check and Calm Days) can share their data between phones through a free Firebase project (`family-apps-c8217`). The code is in [`family-sync.js`](family-sync.js).
 
 ## How it works
 

@@ -1,7 +1,7 @@
 {
-  "name": "Tantrum Tracker",
-  "short_name": "Tantrums",
-  "description": "A daily log of temper tantrums for Dad, Julien and Lucas, with patterns, triggers and whether they rise and fall together.",
+  "name": "Calm Days",
+  "short_name": "Calm Days",
+  "description": "A daily log of calm days and temper tantrums for Dad, Julien and Lucas, with patterns, triggers and whether they rise and fall together.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
