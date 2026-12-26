@@ -28,7 +28,8 @@ A fun phone app for a 7-year-old to check off nightly homework and track whether
 **🎮 Nintendo**
 - For each school day (Mon–Fri): **+30 minutes** for finishing all his homework, and another **+30 minutes** for being on time for school.
 - **+30 bonus minutes** for finishing all his homework all week, and another **+30** for being on time all week, so he can earn up to 6 hours a week. "No homework" and "No school" days don't break a bonus.
-- On **Saturday and Sunday** he taps **Start the clock** when he plays and **Stop the clock** when he's done, as many times as he likes. It keeps counting if the phone is locked or the app is closed, and stops at zero. The alarm only sounds while the app is open. Undoing a play needs a grown-up.
+- He taps **Start the clock** when he plays and **Stop the clock** when he's done, as many times as he likes. It keeps counting if the phone is locked or the app is closed, and stops at zero or at midnight. The alarm only sounds while the app is open. Undoing a play needs a grown-up.
+- On **Saturday and Sunday** he can start it himself. On **weekdays** a grown-up has to answer the math question each time.
 - Unused time carries over to the next week. Counting starts with the week of December 21, 2026 (`NINTENDO_START` in `app.js`).
 - Grown-ups can **add or take away minutes**, with an optional reason, from the Nintendo tab or the Grown-ups tab.
 - It's worked out from the Homework and School tabs, so fixing a missed day there updates it.

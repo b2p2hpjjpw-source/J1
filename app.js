@@ -212,7 +212,7 @@
   }
 
   // ---------- Nintendo time ----------
-  // Earned Mon–Fri, played on Saturday or Sunday. Whatever is left carries over to the next week.
+  // Earned Mon–Fri. Played freely on Saturday or Sunday, and on weekdays when a grown-up says OK. Whatever is left carries over to the next week.
   function isFullHomeworkWeek(monday) {
     const vals = HOMEWORK_DAYS.map(dow => hwStatus(keyOf(addDays(monday, dow - 1))));
     return vals.every(v => v === 'done' || v === 'off') && vals.includes('done');
@@ -245,13 +245,12 @@
     return { ...w, carried, left: Math.max(0, carried + w.earned + w.adjusted - w.used) };
   }
   // The play clock. It runs from its start time, so it keeps counting with the phone locked or the app closed.
-  // It stops by itself when the time runs out, or when the weekend it was started on ends.
+  // It stops by itself when the time runs out, or at midnight, so a forgotten clock can't eat into the next day.
   function nintendoClock() {
     if (!state.nintendoClock) return null;
     const startAt = state.nintendoClock, day = new Date(startAt);
     day.setHours(0, 0, 0, 0);
-    const monday = mondayOf(day);
-    const endAt = Math.min(startAt + nintendoBank(monday).left * 60000, addDays(monday, 7).getTime());
+    const endAt = Math.min(startAt + nintendoBank(mondayOf(day)).left * 60000, addDays(day, 1).getTime());
     const now = Math.min(Date.now(), endAt);
     return { startAt, date: keyOf(day), played: Math.max(0, now - startAt), remaining: Math.max(0, endAt - Math.max(now, startAt)) };
   }
@@ -339,8 +338,9 @@
 
   // Grown-up check: two-digit × one-digit, beyond the times tables a 7-year-old knows.
   let grownupUnlocked = false;
-  function askGrownup(onPass) {
-    if (grownupUnlocked) { onPass(); return; }
+  // `once` asks every time and doesn't unlock the rest of the grown-ups area.
+  function askGrownup(onPass, once = false) {
+    if (grownupUnlocked && !once) { onPass(); return; }
     const a = 13 + Math.floor(Math.random() * 87), b = 6 + Math.floor(Math.random() * 4);
     openModal(`
       <div class="gate">
@@ -355,7 +355,7 @@
     const input = document.getElementById('gateInput');
     setTimeout(() => input.focus(), 50);
     const check = () => {
-      if (Number(input.value) === a * b) { grownupUnlocked = true; closeModal(); onPass(); }
+      if (Number(input.value) === a * b) { if (!once) grownupUnlocked = true; closeModal(); onPass(); }
       else { input.value = ''; input.style.borderColor = 'var(--red)'; buzz(120); }
     };
     modalCard.querySelector('[data-act="gate-ok"]').onclick = check;
@@ -856,12 +856,11 @@
     let useHtml;
     if (clock) {
       useHtml = '<button class="big-btn late" id="ntStop"><span class="ico">⏹️</span> Stop the clock</button>';
-    } else if (!weekend) {
-      useHtml = '<div class="card center"><h3>🔒 Opens on Saturday</h3><div class="muted">Keep earning! You can play on Saturday or Sunday.</div></div>';
     } else if (w.left) {
-      useHtml = '<button class="big-btn" id="ntStart"><span class="ico">▶️</span> Start the clock</button>';
+      useHtml = `<button class="big-btn" id="ntStart"><span class="ico">▶️</span> Start the clock${weekend ? '' : ' 🔒'}</button>
+        ${weekend ? '' : '<p class="center" style="margin:0 0 16px;font-weight:600">On weekdays, ask Mom or Dad first!</p>'}`;
     } else {
-      useHtml = `<div class="card center"><h3>${w.used ? '✅ All used up!' : 'No Nintendo time yet'}</h3><div class="muted">You can earn more starting Monday.</div></div>`;
+      useHtml = `<div class="card center"><h3>${w.used ? '✅ All used up!' : 'No Nintendo time yet'}</h3><div class="muted">${weekend ? 'You can earn more starting Monday.' : 'Do your homework and be on time to earn more!'}</div></div>`;
     }
 
     el.innerHTML = `
@@ -893,14 +892,14 @@
       <button class="link-btn" style="margin-bottom:12px" id="ntAdjust">Grown-ups: add or take away time</button>
       <div class="card">
         <h3>How it works</h3>
-        <div class="muted">All your homework done: +${NINTENDO_DAY_MIN} min. On time for school: +${NINTENDO_DAY_MIN} min. Play on Saturday or Sunday: start the clock when you play and stop it when you're done. Time you don't use is saved for next week!</div>
+        <div class="muted">All your homework done: +${NINTENDO_DAY_MIN} min. On time for school: +${NINTENDO_DAY_MIN} min. Play on Saturday or Sunday, or on a weekday if Mom or Dad says OK. Start the clock when you play and stop it when you're done. Time you don't use is saved for next week!</div>
       </div>`;
     $('ntAdjust').onclick = () => askGrownup(adjustNintendo);
     el.querySelectorAll('[data-unadjust]').forEach(b => b.onclick = () => askGrownup(() => {
       delete state.nintendoAdjust[b.dataset.unadjust]; save(); renderAll();
     }));
 
-    if ($('ntStart')) $('ntStart').onclick = startNintendo;
+    if ($('ntStart')) $('ntStart').onclick = () => weekend ? startNintendo() : askGrownup(startNintendo, true);
     if ($('ntStop')) $('ntStop').onclick = () => stopNintendo(false);
     el.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => askGrownup(() => {
       delete state.nintendo[b.dataset.undo]; save(); renderAll();
@@ -933,8 +932,7 @@
   }
 
   function startNintendo() {
-    const t = today();
-    if (state.nintendoClock || (t.getDay() !== 0 && t.getDay() !== 6) || !nintendoLeft()) { renderAll(); return; }
+    if (state.nintendoClock || !nintendoLeft()) { renderAll(); return; }
     state.nintendoClock = Date.now();
     save(); renderAll();
     play('fanfare'); buzz(30); confetti(60, ['🎮', '🕹️', '⭐']);
