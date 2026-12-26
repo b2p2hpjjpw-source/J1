@@ -13,6 +13,10 @@
   const HOMEWORK_DAYS = [1, 2, 3, 4, 5]; // Mon–Thu: all three, Fri: reading only
   const SCHOOL_DAYS = [1, 2, 3, 4, 5]; // Mon–Fri
   const READING_MS = 20 * 60 * 1000;
+  // Nintendo time: a day counts once, whether he finished all his homework, was on time, or both.
+  const NINTENDO_DAY_MIN = 30;   // per day Mon–Fri
+  const NINTENDO_BONUS_MIN = 30; // all homework done all week, or on time all week
+  const NINTENDO_STEP_MIN = 30;  // smallest amount he can use at once
   const STORE_KEY = 'homework-hero-v1';
   const AVATARS = ['🦖', '🦕', '🐶', '🐱', '🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🦄', '🐙', '🦈', '🐲', '🤖', '👾', '🦸', '🧙', '🚀', '⚽'];
   const PRIZE_EMOJIS = ['🍦', '🎮', '🧸', '🍕', '🎬', '🛝', '🎁', '🍩'];
@@ -93,6 +97,8 @@
     prize: { name: '', emoji: '🍦', cost: 25 },
     spent: 0,
     seenBadges: [],
+    nintendo: {}, // time used: id -> { date: 'YYYY-MM-DD', min } (time earned is worked out from homework + school)
+    nintendoAdjust: {}, // added or taken away by a grown-up: id -> { date, min (negative = taken away), why }
   };
 
   let state = load();
@@ -203,6 +209,36 @@
       onTimeDays, lateDays,
     };
   }
+
+  // ---------- Nintendo time ----------
+  // Earned Mon–Fri, used that Saturday or Sunday. Every Monday starts a new week at zero.
+  function isFullHomeworkWeek(monday) {
+    const vals = HOMEWORK_DAYS.map(dow => hwStatus(keyOf(addDays(monday, dow - 1))));
+    return vals.every(v => v === 'done' || v === 'off') && vals.includes('done');
+  }
+  function nintendoWeek(monday) {
+    const days = weekDays(monday).map(d => {
+      const k = keyOf(d), hw = hwStatus(k), school = state.school[k];
+      return { d, hw, school, min: hw === 'done' || school === 'ontime' ? NINTENDO_DAY_MIN : 0 };
+    });
+    const hwWeek = isFullHomeworkWeek(monday), schoolWeek = isPerfectWeek(monday);
+    const bonus = hwWeek || schoolWeek ? NINTENDO_BONUS_MIN : 0;
+    const earned = days.reduce((n, x) => n + x.min, bonus);
+    const thisWeek = obj => Object.entries(obj)
+      .filter(([, u]) => sameDay(mondayOf(fromKey(u.date)), monday))
+      .map(([id, u]) => ({ id, ...u }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const uses = thisWeek(state.nintendo), adjusts = thisWeek(state.nintendoAdjust);
+    const used = uses.reduce((n, u) => n + u.min, 0);
+    const adjusted = adjusts.reduce((n, u) => n + u.min, 0);
+    return { days, hwWeek, schoolWeek, bonus, earned, uses, used, adjusts, adjusted, left: Math.max(0, earned + adjusted - used) };
+  }
+  function minText(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return [h ? `${h} hr` : '', m || !h ? `${m} min` : ''].filter(Boolean).join(' ');
+  }
+
+  const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
   // ---------- Sound (tiny synth, no files) ----------
   let actx = null;
@@ -771,6 +807,118 @@
     return `Every on-time day = 1 ⭐. On time all week = bonus ⭐! (${left} ${left === 1 ? 'day' : 'days'} to go)`;
   }
 
+  // ----- Nintendo tab -----
+  function renderNintendo() {
+    const el = $('view-nintendo');
+    const t = today(), monday = mondayOf(t);
+    const w = nintendoWeek(monday);
+    const weekend = t.getDay() === 0 || t.getDay() === 6;
+    const most = SCHOOL_DAYS.length * NINTENDO_DAY_MIN + NINTENDO_BONUS_MIN;
+
+    const cells = w.days.map(x => {
+      const em = x.min ? '🎮' : x.hw === 'off' || x.school === 'off' ? '🛋️' : x.d > t ? '⬜' : sameDay(x.d, t) ? '⏳' : '➖';
+      const why = [x.hw === 'done' ? '📝' : '', x.school === 'ontime' ? '⏰' : ''].join('');
+      return `<div class="wk ${sameDay(x.d, t) ? 'today' : ''}"><div class="d">${DAY_NAMES[x.d.getDay()].slice(0, 3)}</div><div class="e">${em}</div>
+        <div class="m">${x.min ? `+${x.min}` : '&nbsp;'}</div><div class="w">${why || '&nbsp;'}</div></div>`;
+    }).join('');
+
+    let useHtml;
+    if (!weekend) {
+      useHtml = '<div class="card center"><h3>🔒 Opens on Saturday</h3><div class="muted">Keep earning! You can use your time on Saturday or Sunday.</div></div>';
+    } else if (w.left) {
+      const step = Math.min(NINTENDO_STEP_MIN, w.left);
+      useHtml = `
+        <button class="big-btn" data-use="${step}"><span class="ico">🎮</span> Use ${minText(step)}</button>
+        ${w.left > step ? `<button class="big-btn all" data-use="${w.left}"><span class="ico">🕹️</span> Use it all (${minText(w.left)})</button>` : ''}`;
+    } else {
+      useHtml = `<div class="card center"><h3>${w.used ? '✅ All used up!' : 'No Nintendo time this week'}</h3><div class="muted">A new week starts Monday.</div></div>`;
+    }
+
+    el.innerHTML = `
+      <div class="card hero-stars">
+        <div style="font-size:54px;line-height:1.1">🎮</div>
+        <div class="count" id="ntLeft">${minText(w.left)}</div>
+        <div class="muted" style="font-size:18px;margin-top:6px">of Nintendo time ${weekend ? 'left this weekend' : 'saved up so far'}</div>
+        <div class="meter green"><div style="width:${Math.min(100, w.earned / most * 100)}%"></div></div>
+        <div class="muted" style="font-size:15px">Earned ${minText(w.earned)} of ${minText(most)}${w.adjusted ? ` · grown-ups ${w.adjusted > 0 ? 'added' : 'took away'} ${minText(Math.abs(w.adjusted))}` : ''}${w.used ? ` · used ${minText(w.used)}` : ''}</div>
+      </div>
+      ${useHtml}
+      <div class="card">
+        <h3>This week</h3>
+        <div class="week five">${cells}</div>
+        <div class="legend"><span>📝 all homework done</span><span>⏰ on time for school</span></div>
+        <p class="center" style="margin:12px 0 0;font-weight:600">${w.bonus
+          ? `🌟 +${w.bonus} bonus! ${w.hwWeek && w.schoolWeek ? 'All homework done and on time' : w.hwWeek ? 'All homework done' : 'On time'} all week!`
+          : `🌟 Bonus +${NINTENDO_BONUS_MIN}: do all your homework all week, or be on time all week!`}</p>
+      </div>
+      ${w.adjusts.length ? `<div class="card">
+        <h3>Added or taken away</h3>
+        ${w.adjusts.map(u => `<div class="used-row"><span>${DAY_NAMES[fromKey(u.date).getDay()]} · <b>${u.min > 0 ? '+' : '−'}${minText(Math.abs(u.min))}</b>${u.why ? `<br><span class="muted">${esc(u.why)}</span>` : ''}</span><button class="pill-btn secondary" data-unadjust="${esc(u.id)}">Undo 🔒</button></div>`).join('')}
+      </div>` : ''}
+      ${w.uses.length ? `<div class="card">
+        <h3>Time used</h3>
+        ${w.uses.map(u => `<div class="used-row"><span>${DAY_NAMES[fromKey(u.date).getDay()]} · <b>${minText(u.min)}</b></span><button class="pill-btn secondary" data-undo="${esc(u.id)}">Undo 🔒</button></div>`).join('')}
+      </div>` : ''}
+      <button class="link-btn" style="margin-bottom:12px" id="ntAdjust">Grown-ups: add or take away time</button>
+      <div class="card">
+        <h3>How it works</h3>
+        <div class="muted">Finish all your homework <b>or</b> get to school on time: +${NINTENDO_DAY_MIN} min that day. Use your time on Saturday or Sunday. Then it starts over on Monday.</div>
+      </div>`;
+    $('ntAdjust').onclick = () => askGrownup(adjustNintendo);
+    el.querySelectorAll('[data-unadjust]').forEach(b => b.onclick = () => askGrownup(() => {
+      delete state.nintendoAdjust[b.dataset.unadjust]; save(); renderAll();
+    }));
+
+    el.querySelectorAll('[data-use]').forEach(b => b.onclick = () => confirmNintendo(Number(b.dataset.use)));
+    el.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => askGrownup(() => {
+      delete state.nintendo[b.dataset.undo]; save(); renderAll();
+    }));
+  }
+
+  // Grown-ups only: add or take away minutes for this week.
+  function adjustNintendo() {
+    openModal(`
+      <h2>🎮 Change Nintendo time</h2>
+      <p style="margin-bottom:12px">Left this week: <b>${minText(nintendoWeek(mondayOf(today())).left)}</b></p>
+      <div class="field"><label for="ntMin">Minutes</label><input id="ntMin" type="number" min="1" max="600" inputmode="numeric" value="15" /></div>
+      <div class="btn-row" style="margin-bottom:14px">${[5, 15, 30, 60].map(m => `<button class="small-btn" style="margin:0" data-min="${m}">${m}</button>`).join('')}</div>
+      <div class="field"><label for="ntWhy">Reason (optional)</label><input id="ntWhy" type="text" maxlength="60" placeholder="e.g. Helped with dishes" /></div>
+      <div id="ntErr" role="alert" style="color:#b62b2b;font-weight:600;min-height:1.4em;margin-bottom:8px"></div>
+      <button class="big-btn" id="ntAdd">➕ Add time</button>
+      <button class="big-btn late" id="ntTake">➖ Take away time</button>
+      <button class="link-btn" data-act="close">Cancel</button>`);
+    modalCard.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { $('ntMin').value = b.dataset.min; $('ntErr').textContent = ''; });
+    const change = sign => {
+      const min = Number($('ntMin').value), left = nintendoWeek(mondayOf(today())).left;
+      if (!Number.isInteger(min) || min < 1 || min > 600) { $('ntErr').textContent = 'Enter minutes from 1 to 600.'; return; }
+      if (sign < 0 && min > left) { $('ntErr').textContent = left ? `Only ${minText(left)} left to take away.` : 'There is no time to take away.'; return; }
+      state.nintendoAdjust[newId()] = { date: keyOf(today()), min: sign * min, why: $('ntWhy').value.trim() };
+      save(); play(sign > 0 ? 'check' : 'tap'); renderAll();
+      toast(`${sign > 0 ? 'Added' : 'Took away'} ${minText(min)}. ${minText(nintendoWeek(mondayOf(today())).left)} left.`);
+    };
+    $('ntAdd').onclick = () => change(1);
+    $('ntTake').onclick = () => change(-1);
+  }
+
+  function confirmNintendo(min) {
+    play('tap');
+    openModal(`
+      <div class="huge">🎮</div>
+      <h2>Use ${minText(min)}?</h2>
+      <p>Check with a grown-up first!</p>
+      <button class="big-btn" id="ntGo">Yes, let's play!</button>
+      <button class="link-btn" data-act="close">Not yet</button>`);
+    $('ntGo').onclick = () => {
+      closeModal();
+      const now = today(), left = nintendoWeek(mondayOf(now)).left; // may have changed on the other phone
+      if ((now.getDay() !== 0 && now.getDay() !== 6) || left < min) { renderAll(); return; }
+      state.nintendo[newId()] = { date: keyOf(now), min };
+      save(); renderAll();
+      play('fanfare'); confetti(100, ['🎮', '🕹️', '⭐']);
+      celebrate('🕹️', 'Game on!', `Enjoy your ${minText(min)}! ${left - min ? `You have ${minText(left - min)} left.` : 'That was all of it!'}`, "Let's play! 🎮");
+    };
+  }
+
   function wireDayNav(prefix, setDate) {
     const cur = prefix === 'hw' ? hwDate : schoolDate;
     $(prefix + 'Prev').onclick = () => { play('tap'); setDate(addDays(cur, -1)); };
@@ -817,6 +965,12 @@
       </div>
 
       <div class="card">
+        <h2>🎮 Nintendo time</h2>
+        <p class="muted" style="margin-top:0">Left this week: <b>${minText(nintendoWeek(mondayOf(today())).left)}</b></p>
+        <button class="small-btn primary" id="gNintendo">Add or take away time</button>
+      </div>
+
+      <div class="card">
         <h2>💾 Backup</h2>
         <p class="muted" style="margin-top:0">Progress is saved on this phone only. Download a backup now and then so it's never lost.</p>
         <button class="small-btn primary" id="gExport">⬇️ Download backup</button>
@@ -859,11 +1013,12 @@
       play('fanfare'); confetti(120, [state.prize.emoji, '🎁', '⭐']);
       celebrate(state.prize.emoji, 'Prize time!', `Enjoy your ${esc(state.prize.name)}! You worked hard for it.`);
     };
+    $('gNintendo').onclick = adjustNintendo;
     $('gExport').onclick = exportData;
     $('gImport').onclick = () => $('gFile').click();
     $('gFile').onchange = importData;
     $('gReset').onclick = () => {
-      if (!confirm('Erase ALL homework, school, and star progress? This cannot be undone.')) return;
+      if (!confirm('Erase ALL homework, school, star, and Nintendo time progress? This cannot be undone.')) return;
       state = structuredClone(DEFAULT_STATE); save(); renderAll(); toast('All progress erased.');
     };
     $('gLock').onclick = () => { grownupUnlocked = false; renderGrownups(); };
@@ -933,6 +1088,7 @@
     if (currentView === 'homework') renderHomework();
     else if (currentView === 'stars') renderStars();
     else if (currentView === 'school') renderSchool();
+    else if (currentView === 'nintendo') renderNintendo();
     else renderGrownups();
   }
   function renderAll() { renderHeader(); renderView(); }

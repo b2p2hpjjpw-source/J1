@@ -25,6 +25,14 @@ A fun phone app for a 7-year-old to check off nightly homework and track whether
 - Each school day (Mon–Fri): tap **⏰ On time!** or **🐢 A little late** (or "No school today").
 - Shows his on-time streak, on-time percentage, this week at a glance and a monthly calendar.
 
+**🎮 Nintendo**
+- **+30 minutes** for each school day (Mon–Fri) he finishes all his homework *or* is on time for school. Doing both on the same day still earns 30.
+- **+30 bonus minutes** if he finishes all his homework all week *or* is on time all week, so the most he can earn on his own is 3 hours a week. "No homework" and "No school" days don't break the bonus.
+- He can use his time on **Saturday or Sunday**, 30 minutes at a time or all at once. Undoing a use needs a grown-up.
+- Grown-ups can **add or take away minutes** for the week, with an optional reason, from the Nintendo tab or the Grown-ups tab. Added time can go past 3 hours.
+- Unused time doesn't carry over: each Monday starts at zero.
+- It's worked out from the Homework and School tabs, so fixing a missed day there updates it.
+
 **🔒 Grown-ups** (locked behind a two-digit × one-digit multiplication question, like 47 × 8)
 - Child's name and buddy avatar, sound on/off.
 - Set the prize, and mark it as given (this spends the stars).
@@ -60,6 +68,8 @@ The assignments, homework days and school days are set at the top of `app.js`:
 const TASKS = [ { id: 'math', name: 'Math', emoji: '🔢', days: [1, 2, 3, 4], ... }, ... ]; // days: 0 = Sunday
 const HOMEWORK_DAYS = [1, 2, 3, 4, 5]; // days with any homework
 const SCHOOL_DAYS = [1, 2, 3, 4, 5]; // Mon–Fri
+const NINTENDO_DAY_MIN = 30; // Nintendo minutes per day
+const NINTENDO_BONUS_MIN = 30; // Nintendo bonus for a full week
 ```
 
 If you change any files after the app is installed, bump `CACHE` in `sw.js` (e.g. `homework-hero-v4`) so phones pick up the new version.
