@@ -26,11 +26,11 @@ A fun phone app for a 7-year-old to check off nightly homework and track whether
 - Shows his on-time streak, on-time percentage, this week at a glance and a monthly calendar.
 
 **🎮 Nintendo**
-- **+30 minutes** for each school day (Mon–Fri) he finishes all his homework *or* is on time for school. Doing both on the same day still earns 30.
-- **+30 bonus minutes** if he finishes all his homework all week *or* is on time all week, so the most he can earn on his own is 3 hours a week. "No homework" and "No school" days don't break the bonus.
-- He can use his time on **Saturday or Sunday**, 30 minutes at a time or all at once. Undoing a use needs a grown-up.
-- Grown-ups can **add or take away minutes** for the week, with an optional reason, from the Nintendo tab or the Grown-ups tab. Added time can go past 3 hours.
-- Unused time doesn't carry over: each Monday starts at zero.
+- For each school day (Mon–Fri): **+30 minutes** for finishing all his homework, and another **+30 minutes** for being on time for school.
+- **+30 bonus minutes** for finishing all his homework all week, and another **+30** for being on time all week, so he can earn up to 6 hours a week. "No homework" and "No school" days don't break a bonus.
+- On **Saturday and Sunday** he taps **Start the clock** when he plays and **Stop the clock** when he's done, as many times as he likes. It keeps counting if the phone is locked or the app is closed, and stops at zero. The alarm only sounds while the app is open. Undoing a play needs a grown-up.
+- Unused time carries over to the next week. Counting starts with the week of December 21, 2026 (`NINTENDO_START` in `app.js`).
+- Grown-ups can **add or take away minutes**, with an optional reason, from the Nintendo tab or the Grown-ups tab.
 - It's worked out from the Homework and School tabs, so fixing a missed day there updates it.
 
 **🔒 Grown-ups** (locked behind a two-digit × one-digit multiplication question, like 47 × 8)
@@ -68,8 +68,8 @@ The assignments, homework days and school days are set at the top of `app.js`:
 const TASKS = [ { id: 'math', name: 'Math', emoji: '🔢', days: [1, 2, 3, 4], ... }, ... ]; // days: 0 = Sunday
 const HOMEWORK_DAYS = [1, 2, 3, 4, 5]; // days with any homework
 const SCHOOL_DAYS = [1, 2, 3, 4, 5]; // Mon–Fri
-const NINTENDO_DAY_MIN = 30; // Nintendo minutes per day
-const NINTENDO_BONUS_MIN = 30; // Nintendo bonus for a full week
+const NINTENDO_DAY_MIN = 30; // Nintendo minutes per day, for homework and again for on time
+const NINTENDO_BONUS_MIN = 30; // Nintendo bonus for a full week, for each
 ```
 
 If you change any files after the app is installed, bump `CACHE` in `sw.js` (e.g. `homework-hero-v4`) so phones pick up the new version.

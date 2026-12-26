@@ -13,10 +13,10 @@
   const HOMEWORK_DAYS = [1, 2, 3, 4, 5]; // Mon–Thu: all three, Fri: reading only
   const SCHOOL_DAYS = [1, 2, 3, 4, 5]; // Mon–Fri
   const READING_MS = 20 * 60 * 1000;
-  // Nintendo time: a day counts once, whether he finished all his homework, was on time, or both.
-  const NINTENDO_DAY_MIN = 30;   // per day Mon–Fri
-  const NINTENDO_BONUS_MIN = 30; // all homework done all week, or on time all week
-  const NINTENDO_STEP_MIN = 30;  // smallest amount he can use at once
+  // Nintendo time: homework and being on time each earn their own minutes and their own bonus.
+  const NINTENDO_DAY_MIN = 30;   // all homework done that day; and again for being on time that day
+  const NINTENDO_BONUS_MIN = 30; // all homework done all week; and again for being on time all week
+  const NINTENDO_START = '2026-12-21'; // the first Monday that counts, so older homework doesn't pile up hours
   const STORE_KEY = 'homework-hero-v1';
   const AVATARS = ['🦖', '🦕', '🐶', '🐱', '🦊', '🐼', '🐯', '🦁', '🐸', '🐵', '🦄', '🐙', '🦈', '🐲', '🤖', '👾', '🦸', '🧙', '🚀', '⚽'];
   const PRIZE_EMOJIS = ['🍦', '🎮', '🧸', '🍕', '🎬', '🛝', '🎁', '🍩'];
@@ -97,7 +97,8 @@
     prize: { name: '', emoji: '🍦', cost: 25 },
     spent: 0,
     seenBadges: [],
-    nintendo: {}, // time used: id -> { date: 'YYYY-MM-DD', min } (time earned is worked out from homework + school)
+    nintendo: {}, // time played: clock start -> { date: 'YYYY-MM-DD', min } (time earned is worked out from homework + school)
+    nintendoClock: null, // when the play clock was started (ms), or null when it's stopped
     nintendoAdjust: {}, // added or taken away by a grown-up: id -> { date, min (negative = taken away), why }
   };
 
@@ -211,7 +212,7 @@
   }
 
   // ---------- Nintendo time ----------
-  // Earned Mon–Fri, used that Saturday or Sunday. Every Monday starts a new week at zero.
+  // Earned Mon–Fri, played on Saturday or Sunday. Whatever is left carries over to the next week.
   function isFullHomeworkWeek(monday) {
     const vals = HOMEWORK_DAYS.map(dow => hwStatus(keyOf(addDays(monday, dow - 1))));
     return vals.every(v => v === 'done' || v === 'off') && vals.includes('done');
@@ -219,10 +220,10 @@
   function nintendoWeek(monday) {
     const days = weekDays(monday).map(d => {
       const k = keyOf(d), hw = hwStatus(k), school = state.school[k];
-      return { d, hw, school, min: hw === 'done' || school === 'ontime' ? NINTENDO_DAY_MIN : 0 };
+      return { d, hw, school, min: ((hw === 'done') + (school === 'ontime')) * NINTENDO_DAY_MIN };
     });
     const hwWeek = isFullHomeworkWeek(monday), schoolWeek = isPerfectWeek(monday);
-    const bonus = hwWeek || schoolWeek ? NINTENDO_BONUS_MIN : 0;
+    const bonus = (hwWeek + schoolWeek) * NINTENDO_BONUS_MIN;
     const earned = days.reduce((n, x) => n + x.min, bonus);
     const thisWeek = obj => Object.entries(obj)
       .filter(([, u]) => sameDay(mondayOf(fromKey(u.date)), monday))
@@ -231,7 +232,33 @@
     const uses = thisWeek(state.nintendo), adjusts = thisWeek(state.nintendoAdjust);
     const used = uses.reduce((n, u) => n + u.min, 0);
     const adjusted = adjusts.reduce((n, u) => n + u.min, 0);
-    return { days, hwWeek, schoolWeek, bonus, earned, uses, used, adjusts, adjusted, left: Math.max(0, earned + adjusted - used) };
+    return { days, hwWeek, schoolWeek, bonus, earned, uses, used, adjusts, adjusted };
+  }
+  // This week plus what's left from the weeks before it. `left` doesn't include a clock that's still running.
+  function nintendoBank(monday) {
+    let carried = 0;
+    for (let m = fromKey(NINTENDO_START); m < monday; m = addDays(m, 7)) {
+      const w = nintendoWeek(m);
+      carried = Math.max(0, carried + w.earned + w.adjusted - w.used);
+    }
+    const w = nintendoWeek(monday);
+    return { ...w, carried, left: Math.max(0, carried + w.earned + w.adjusted - w.used) };
+  }
+  // The play clock. It runs from its start time, so it keeps counting with the phone locked or the app closed.
+  // It stops by itself when the time runs out, or when the weekend it was started on ends.
+  function nintendoClock() {
+    if (!state.nintendoClock) return null;
+    const startAt = state.nintendoClock, day = new Date(startAt);
+    day.setHours(0, 0, 0, 0);
+    const monday = mondayOf(day);
+    const endAt = Math.min(startAt + nintendoBank(monday).left * 60000, addDays(monday, 7).getTime());
+    const now = Math.min(Date.now(), endAt);
+    return { startAt, date: keyOf(day), played: Math.max(0, now - startAt), remaining: Math.max(0, endAt - Math.max(now, startAt)) };
+  }
+  // Whole minutes he has right now, counting down while he plays.
+  function nintendoLeft() {
+    const c = nintendoClock();
+    return c ? Math.floor(c.remaining / 60000) : nintendoBank(mondayOf(today())).left;
   }
   function minText(min) {
     const h = Math.floor(min / 60), m = min % 60;
@@ -808,12 +835,16 @@
   }
 
   // ----- Nintendo tab -----
+  function clockText(ms) {
+    const secs = Math.ceil(ms / 1000), h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60;
+    return `${h ? `${h}:${pad(m)}` : m}:${pad(secs % 60)}`;
+  }
   function renderNintendo() {
     const el = $('view-nintendo');
     const t = today(), monday = mondayOf(t);
-    const w = nintendoWeek(monday);
+    const w = nintendoBank(monday), clock = nintendoClock();
     const weekend = t.getDay() === 0 || t.getDay() === 6;
-    const most = SCHOOL_DAYS.length * NINTENDO_DAY_MIN + NINTENDO_BONUS_MIN;
+    const most = 2 * (SCHOOL_DAYS.length * NINTENDO_DAY_MIN + NINTENDO_BONUS_MIN);
 
     const cells = w.days.map(x => {
       const em = x.min ? '🎮' : x.hw === 'off' || x.school === 'off' ? '🛋️' : x.d > t ? '⬜' : sameDay(x.d, t) ? '⏳' : '➖';
@@ -823,63 +854,64 @@
     }).join('');
 
     let useHtml;
-    if (!weekend) {
-      useHtml = '<div class="card center"><h3>🔒 Opens on Saturday</h3><div class="muted">Keep earning! You can use your time on Saturday or Sunday.</div></div>';
+    if (clock) {
+      useHtml = '<button class="big-btn late" id="ntStop"><span class="ico">⏹️</span> Stop the clock</button>';
+    } else if (!weekend) {
+      useHtml = '<div class="card center"><h3>🔒 Opens on Saturday</h3><div class="muted">Keep earning! You can play on Saturday or Sunday.</div></div>';
     } else if (w.left) {
-      const step = Math.min(NINTENDO_STEP_MIN, w.left);
-      useHtml = `
-        <button class="big-btn" data-use="${step}"><span class="ico">🎮</span> Use ${minText(step)}</button>
-        ${w.left > step ? `<button class="big-btn all" data-use="${w.left}"><span class="ico">🕹️</span> Use it all (${minText(w.left)})</button>` : ''}`;
+      useHtml = '<button class="big-btn" id="ntStart"><span class="ico">▶️</span> Start the clock</button>';
     } else {
-      useHtml = `<div class="card center"><h3>${w.used ? '✅ All used up!' : 'No Nintendo time this week'}</h3><div class="muted">A new week starts Monday.</div></div>`;
+      useHtml = `<div class="card center"><h3>${w.used ? '✅ All used up!' : 'No Nintendo time yet'}</h3><div class="muted">You can earn more starting Monday.</div></div>`;
     }
 
     el.innerHTML = `
       <div class="card hero-stars">
         <div style="font-size:54px;line-height:1.1">🎮</div>
-        <div class="count" id="ntLeft">${minText(w.left)}</div>
-        <div class="muted" style="font-size:18px;margin-top:6px">of Nintendo time ${weekend ? 'left this weekend' : 'saved up so far'}</div>
+        <div class="count" id="ntLeft">${clock ? clockText(clock.remaining) : minText(w.left)}</div>
+        <div class="muted" style="font-size:18px;margin-top:6px">${clock ? `left · started at ${new Date(clock.startAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'of Nintendo time saved up'}</div>
         <div class="meter green"><div style="width:${Math.min(100, w.earned / most * 100)}%"></div></div>
-        <div class="muted" style="font-size:15px">Earned ${minText(w.earned)} of ${minText(most)}${w.adjusted ? ` · grown-ups ${w.adjusted > 0 ? 'added' : 'took away'} ${minText(Math.abs(w.adjusted))}` : ''}${w.used ? ` · used ${minText(w.used)}` : ''}</div>
+        <div class="muted" style="font-size:15px">Earned ${minText(w.earned)} of ${minText(most)} this week${w.carried ? ` · ${minText(w.carried)} saved from before` : ''}${w.adjusted ? ` · grown-ups ${w.adjusted > 0 ? 'added' : 'took away'} ${minText(Math.abs(w.adjusted))}` : ''}${w.used ? ` · played ${minText(w.used)}` : ''}</div>
       </div>
       ${useHtml}
       <div class="card">
         <h3>This week</h3>
         <div class="week five">${cells}</div>
         <div class="legend"><span>📝 all homework done</span><span>⏰ on time for school</span></div>
-        <p class="center" style="margin:12px 0 0;font-weight:600">${w.bonus
-          ? `🌟 +${w.bonus} bonus! ${w.hwWeek && w.schoolWeek ? 'All homework done and on time' : w.hwWeek ? 'All homework done' : 'On time'} all week!`
-          : `🌟 Bonus +${NINTENDO_BONUS_MIN}: do all your homework all week, or be on time all week!`}</p>
+        <p class="center" style="margin:12px 0 0;font-weight:600">
+          ${w.hwWeek ? '🌟' : '☆'} All homework all week: ${w.hwWeek ? '' : 'bonus '}+${NINTENDO_BONUS_MIN}${w.hwWeek ? ' earned!' : ''}<br>
+          ${w.schoolWeek ? '🌟' : '☆'} On time all week: ${w.schoolWeek ? '' : 'bonus '}+${NINTENDO_BONUS_MIN}${w.schoolWeek ? ' earned!' : ''}
+        </p>
       </div>
       ${w.adjusts.length ? `<div class="card">
         <h3>Added or taken away</h3>
         ${w.adjusts.map(u => `<div class="used-row"><span>${DAY_NAMES[fromKey(u.date).getDay()]} · <b>${u.min > 0 ? '+' : '−'}${minText(Math.abs(u.min))}</b>${u.why ? `<br><span class="muted">${esc(u.why)}</span>` : ''}</span><button class="pill-btn secondary" data-unadjust="${esc(u.id)}">Undo 🔒</button></div>`).join('')}
       </div>` : ''}
       ${w.uses.length ? `<div class="card">
-        <h3>Time used</h3>
+        <h3>Time played this week</h3>
         ${w.uses.map(u => `<div class="used-row"><span>${DAY_NAMES[fromKey(u.date).getDay()]} · <b>${minText(u.min)}</b></span><button class="pill-btn secondary" data-undo="${esc(u.id)}">Undo 🔒</button></div>`).join('')}
       </div>` : ''}
       <button class="link-btn" style="margin-bottom:12px" id="ntAdjust">Grown-ups: add or take away time</button>
       <div class="card">
         <h3>How it works</h3>
-        <div class="muted">Finish all your homework <b>or</b> get to school on time: +${NINTENDO_DAY_MIN} min that day. Use your time on Saturday or Sunday. Then it starts over on Monday.</div>
+        <div class="muted">All your homework done: +${NINTENDO_DAY_MIN} min. On time for school: +${NINTENDO_DAY_MIN} min. Play on Saturday or Sunday: start the clock when you play and stop it when you're done. Time you don't use is saved for next week!</div>
       </div>`;
     $('ntAdjust').onclick = () => askGrownup(adjustNintendo);
     el.querySelectorAll('[data-unadjust]').forEach(b => b.onclick = () => askGrownup(() => {
       delete state.nintendoAdjust[b.dataset.unadjust]; save(); renderAll();
     }));
 
-    el.querySelectorAll('[data-use]').forEach(b => b.onclick = () => confirmNintendo(Number(b.dataset.use)));
+    if ($('ntStart')) $('ntStart').onclick = startNintendo;
+    if ($('ntStop')) $('ntStop').onclick = () => stopNintendo(false);
     el.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => askGrownup(() => {
       delete state.nintendo[b.dataset.undo]; save(); renderAll();
     }));
   }
 
-  // Grown-ups only: add or take away minutes for this week.
+  // Grown-ups only: add or take away minutes.
   function adjustNintendo() {
     openModal(`
       <h2>🎮 Change Nintendo time</h2>
-      <p style="margin-bottom:12px">Left this week: <b>${minText(nintendoWeek(mondayOf(today())).left)}</b></p>
+      <p style="margin-bottom:12px">Time left: <b>${minText(nintendoLeft())}</b></p>
       <div class="field"><label for="ntMin">Minutes</label><input id="ntMin" type="number" min="1" max="600" inputmode="numeric" value="15" /></div>
       <div class="btn-row" style="margin-bottom:14px">${[5, 15, 30, 60].map(m => `<button class="small-btn" style="margin:0" data-min="${m}">${m}</button>`).join('')}</div>
       <div class="field"><label for="ntWhy">Reason (optional)</label><input id="ntWhy" type="text" maxlength="60" placeholder="e.g. Helped with dishes" /></div>
@@ -889,35 +921,44 @@
       <button class="link-btn" data-act="close">Cancel</button>`);
     modalCard.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { $('ntMin').value = b.dataset.min; $('ntErr').textContent = ''; });
     const change = sign => {
-      const min = Number($('ntMin').value), left = nintendoWeek(mondayOf(today())).left;
+      const min = Number($('ntMin').value), left = nintendoLeft();
       if (!Number.isInteger(min) || min < 1 || min > 600) { $('ntErr').textContent = 'Enter minutes from 1 to 600.'; return; }
       if (sign < 0 && min > left) { $('ntErr').textContent = left ? `Only ${minText(left)} left to take away.` : 'There is no time to take away.'; return; }
       state.nintendoAdjust[newId()] = { date: keyOf(today()), min: sign * min, why: $('ntWhy').value.trim() };
       save(); play(sign > 0 ? 'check' : 'tap'); renderAll();
-      toast(`${sign > 0 ? 'Added' : 'Took away'} ${minText(min)}. ${minText(nintendoWeek(mondayOf(today())).left)} left.`);
+      toast(`${sign > 0 ? 'Added' : 'Took away'} ${minText(min)}. ${minText(nintendoLeft())} left.`);
     };
     $('ntAdd').onclick = () => change(1);
     $('ntTake').onclick = () => change(-1);
   }
 
-  function confirmNintendo(min) {
-    play('tap');
-    openModal(`
-      <div class="huge">🎮</div>
-      <h2>Use ${minText(min)}?</h2>
-      <p>Check with a grown-up first!</p>
-      <button class="big-btn" id="ntGo">Yes, let's play!</button>
-      <button class="link-btn" data-act="close">Not yet</button>`);
-    $('ntGo').onclick = () => {
-      closeModal();
-      const now = today(), left = nintendoWeek(mondayOf(now)).left; // may have changed on the other phone
-      if ((now.getDay() !== 0 && now.getDay() !== 6) || left < min) { renderAll(); return; }
-      state.nintendo[newId()] = { date: keyOf(now), min };
-      save(); renderAll();
-      play('fanfare'); confetti(100, ['🎮', '🕹️', '⭐']);
-      celebrate('🕹️', 'Game on!', `Enjoy your ${minText(min)}! ${left - min ? `You have ${minText(left - min)} left.` : 'That was all of it!'}`, "Let's play! 🎮");
-    };
+  function startNintendo() {
+    const t = today();
+    if (state.nintendoClock || (t.getDay() !== 0 && t.getDay() !== 6) || !nintendoLeft()) { renderAll(); return; }
+    state.nintendoClock = Date.now();
+    save(); renderAll();
+    play('fanfare'); buzz(30); confetti(60, ['🎮', '🕹️', '⭐']);
   }
+  // Saved under the clock's start time, so if both phones stop the same clock it only counts once.
+  function stopNintendo(timeUp) {
+    const c = nintendoClock();
+    if (!c) return;
+    const min = Math.round(c.played / 60000); // to the nearest minute, so a start by mistake costs nothing
+    if (min) state.nintendo[c.startAt] = { date: c.date, min };
+    state.nintendoClock = null;
+    save(); renderAll();
+    if (timeUp) { play('ding'); buzz([200, 100, 200]); } else play('check');
+    const left = nintendoLeft();
+    celebrate(timeUp ? '⏰' : '🎮', timeUp ? "Time's up!" : 'Clock stopped!',
+      `You played ${min ? minText(min) : 'less than a minute'}. ${left ? `You have ${minText(left)} left.` : 'That was all your time!'}`, 'OK! 👍');
+  }
+  function updateNintendoUI() {
+    const c = nintendoClock();
+    if (!c) return;
+    if (!c.remaining) stopNintendo(true);
+    else if (currentView === 'nintendo' && $('ntStop')) $('ntLeft').textContent = clockText(c.remaining);
+  }
+  setInterval(updateNintendoUI, 1000);
 
   function wireDayNav(prefix, setDate) {
     const cur = prefix === 'hw' ? hwDate : schoolDate;
@@ -966,7 +1007,7 @@
 
       <div class="card">
         <h2>🎮 Nintendo time</h2>
-        <p class="muted" style="margin-top:0">Left this week: <b>${minText(nintendoWeek(mondayOf(today())).left)}</b></p>
+        <p class="muted" style="margin-top:0">Time left: <b>${minText(nintendoLeft())}</b></p>
         <button class="small-btn primary" id="gNintendo">Add or take away time</button>
       </div>
 
